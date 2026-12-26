@@ -1,0 +1,107 @@
+name: Independent CAVE rebuild
+run-name: Rebuild CAVE Cloud 1 at ${{ inputs.source }} by ${{ github.actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Reviewed at-inc/cave commit (40 lowercase hex)
+        required: true
+        type: string
+      draft:
+        description: Reviewed Cloud ledger draft commit (40 lowercase hex)
+        required: true
+        type: string
+      release_id:
+        description: Reviewed release ID (64 lowercase hex)
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  SOURCE: ${{ inputs.source }}
+  DRAFT: ${{ inputs.draft }}
+  RID: ${{ inputs.release_id }}
+  GIT_TERMINAL_PROMPT: '0'
+
+jobs:
+  rebuild:
+    if: github.repository == 'at-inc/shipside-cloud-ledger' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    outputs:
+      measurements: ${{ steps.build.outputs.measurements }}
+    steps:
+      - name: Bind the requested source to the reviewed draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${{ runner.environment }}" == github-hosted && $(uname -m) == aarch64 ]]
+          [[ $SOURCE =~ ^[0-9a-f]{40}$ && $DRAFT =~ ^[0-9a-f]{40}$ && $RID =~ ^[0-9a-f]{64}$ ]]
+          curl -fsS "https://raw.githubusercontent.com/at-inc/shipside-cloud-ledger/$DRAFT/releases/cave/production-cloud/1/statement.json" -o statement.json
+          type=application/vnd.shipside.release.v1+json
+          digest=$({ printf 'DSSEv1 %d %s %d ' "${#type}" "$type" "$(wc -c < statement.json)"; cat statement.json; } | sha256sum)
+          [[ ${digest%% *} == "$RID" ]]
+          jq -e '.product == "cave" and .channel == "production-cloud" and .sequence == 1 and
+            .source.repository == "https://github.com/at-inc/cave" and .source.commit == env.SOURCE' statement.json >/dev/null
+          rm statement.json
+
+      - name: Run the approved build in a clean public checkout
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q source
+          cd source
+          git config core.hooksPath /dev/null
+          git config core.fsmonitor ""
+          git fetch -q --depth=1 https://github.com/at-inc/cave "$SOURCE"
+          git checkout -q --detach "$SOURCE"
+          [[ $(git rev-parse HEAD) == "$SOURCE" && -z $(git status --porcelain) && ! -e enclave/out ]]
+          jq -e '.channel == "production-cloud" and .sequence == 1' cave-release.json >/dev/null
+          echo 'fb5b0c6901be7364e96833f4b7899ad5eaf57379f92f313c1cd40c9f22ddff42  enclave/deploy/shipside-root-production-cloud.json' | sha256sum -c -
+          env -i PATH="$PATH" HOME="$HOME" USER="$(id -un)" TMPDIR="$RUNNER_TEMP" tools/build.sh </dev/null
+          file=enclave/out/pcrs.json
+          [[ -s enclave/out/cave.eif && -s $file && ! -L $file && $(wc -c < "$file") -lt 4096 ]]
+          echo "measurements=$(base64 -w0 "$file")" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: rebuild
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Verify signed policy, exact statement and independent measurements
+        shell: bash
+        env:
+          MEASUREMENTS: ${{ needs.rebuild.outputs.measurements }}
+        run: |
+          set -euo pipefail
+          [[ "${{ runner.environment }}" == github-hosted && -n $MEASUREMENTS ]]
+          ledger=https://github.com/at-inc/shipside-cloud-ledger
+          tag=shipside/targets/1
+          git init -q
+          git fetch -q --depth=1 "$ledger" "$GITHUB_SHA" "$DRAFT" "refs/tags/$tag:refs/tags/$tag"
+          [[ $(git rev-parse "$tag^{commit}") == 65b20fb3792dae47c7b407245344d3976b4d720f ]]
+          git show "$tag:trust/root/1.payload.json" > root.json
+          git show "$tag:trust/targets/1.json" > targets.json
+          git show "$DRAFT:releases/cave/production-cloud/1/statement.json" > statement.json
+          git show "$GITHUB_SHA:.github/rebuild/main.swift" > main.swift
+
+          rev=4c2d611f81804e82f1658c6a7d921188083ccee6
+          git fetch -q --depth=1 https://github.com/at-inc/shipside "$rev"
+          git archive "$rev" swift/Sources/ShipsideVerify swift/Sources/ShipsideSigning/Rebuild{Output,Policy}.swift | tar -xf -
+          swiftc -emit-library -emit-module -module-name ShipsideVerify swift/Sources/ShipsideVerify/*.swift \
+            -o libShipsideVerify.dylib -Xlinker -install_name -Xlinker @executable_path/libShipsideVerify.dylib
+          swiftc -I . -L . -lShipsideVerify swift/Sources/ShipsideSigning/Rebuild{Output,Policy}.swift main.swift -o verify
+          mkdir -p enclave/out
+          printf '%s' "$MEASUREMENTS" | base64 -D > enclave/out/pcrs.json
+          ./verify "$SOURCE" "$RID"
+          shasum -a 256 rebuild-1.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuild-1
+          path: rebuild-1.json
+          if-no-files-found: error
+          retention-days: 7
