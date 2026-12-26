@@ -1,0 +1,1 @@
+{"rebuild":{"channels":["production-cloud"],"command":["tools/build.sh"],"compare":{"kind":"nitro-pcrs","path":"enclave/out/pcrs.json"}}}

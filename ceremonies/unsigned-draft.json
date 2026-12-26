@@ -1,0 +1,38 @@
+{
+  "status": "UNSIGNED DRAFT",
+  "channel": "production-cloud",
+  "keys": [
+    {
+      "owner": "chanhee",
+      "device": "mac",
+      "id": "09412601252ec8b6d4ca6928f5718c79e445db3f11c58b639f363a7f746c6691",
+      "roleId": "391cb020b84a4a4e8c5c7cf175861768b1dbb7c9c5ed8560e56152d4e528093b"
+    },
+    {
+      "owner": "hyojun",
+      "device": "mac",
+      "id": "5fd386c035d7b7036755b3f02cfaee0c2889b6270a34a4f2a203944821027c32",
+      "roleId": "d17780195ad638cf01394a22edd47106a8f95c372303fc828b02cedf3c878b9e"
+    },
+    {
+      "owner": "sanghoon",
+      "device": "mac",
+      "id": "6237e075a4baef5b86bf9ec0d65a79a7e597db294b136b2c9a8e1746eec656d0",
+      "roleId": "730fd27ecf23444977819f53e21e7d03a633693db557f7225d032125286b57ab"
+    }
+  ],
+  "log": {
+    "rekorV1": "rekor.sigstore.dev",
+    "public": "04d86d98fb6b5a6dd4d5e41706881231d1af5f005c2b9016e62d21ad92ce0bdea5fac98634cee7c19e10bc52bfe2cb9e468563fff40fdb6362e10b7d0cf7e458b7"
+  },
+  "root": {
+    "sha256": "fb5b0c6901be7364e96833f4b7899ad5eaf57379f92f313c1cd40c9f22ddff42",
+    "signingDigest": "01435d81e7fb8dc9eb75730015a4c9dafcc04b0b0fb0c7b2c5d3c7179df76ef4",
+    "expires": "2028-12-25T00:00:00Z"
+  },
+  "targets": {
+    "sha256": "5598d068774d1ccf23072b0c2799633ba793585d595a2755129770cf6fab7275",
+    "signingDigest": "2171aabb7810f8f4cc1ded5442f77ba410f0b33e88bc1d6263b67124ee603bea",
+    "expires": "2027-12-26T00:00:00Z"
+  }
+}
